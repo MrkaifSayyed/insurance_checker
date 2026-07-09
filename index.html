@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MACT Insurance Coverage Checker — internal tool (v0.2)</title>
+<style>
+  :root{
+    --bg:#f4f6f8; --card:#ffffff; --ink:#1e2732; --muted:#5b6675; --line:#e2e7ec;
+    --accent:#22598f; --accent-ink:#163b60;
+    --ok:#157347; --ok-bg:#e6f4ec; --no:#b02a37; --no-bg:#fbeaec;
+    --cond:#8a5a00; --cond-bg:#fff3df; --manual:#4c3f86; --manual-bg:#efeaf8;
+    --gov:#1f5f8b; --gov-bg:#e7f0f8; --none:#5b6675; --none-bg:#eef1f4;
+    --mono:"SF Mono",ui-monospace,"Cascadia Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.5;font-size:15px}
+  .wrap{max-width:760px;margin:0 auto;padding:20px 16px 64px}
+  header h1{font-size:20px;margin:0 0 2px}
+  header p{margin:0;color:var(--muted);font-size:13px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:16px}
+  .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 12px;font-weight:600}
+  label{display:block;font-size:13px;font-weight:600;margin:0 0 4px}
+  .hint{font-size:12px;color:var(--muted);font-weight:400}
+  input,select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font-size:15px;font-family:inherit;background:#fff;color:var(--ink)}
+  input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+  input[type=date]{font-family:var(--mono)}
+  .row{display:flex;gap:12px;flex-wrap:wrap}
+  .row>div{flex:1 1 200px}
+  .btn{appearance:none;border:0;border-radius:8px;padding:11px 18px;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit}
+  .btn.primary{background:var(--accent);color:#fff}
+  .btn.primary:hover{background:var(--accent-ink)}
+  .btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .btnrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
+  .chip{font-size:12px;font-weight:600;padding:6px 11px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer;color:var(--muted)}
+  .chip:hover{border-color:var(--accent);color:var(--accent)}
+  .cbrow{display:flex;align-items:center;gap:8px;margin-top:12px}
+  .cbrow input{width:auto}
+  .cbrow label{margin:0;font-weight:500}
+  #result{display:none}
+  .badge{display:inline-block;font-weight:700;font-size:13px;padding:5px 12px;border-radius:999px;text-transform:uppercase;letter-spacing:.03em}
+  .headline{font-size:19px;font-weight:700;margin:12px 0 2px}
+  .conf{font-size:12px;color:var(--muted);font-family:var(--mono)}
+  .working{margin:14px 0 0;padding:0;list-style:none;counter-reset:step}
+  .working li{position:relative;padding:8px 0 8px 30px;border-top:1px dashed var(--line)}
+  .working li:before{counter-increment:step;content:counter(step);position:absolute;left:0;top:8px;width:20px;height:20px;border-radius:50%;background:#eef1f4;color:var(--muted);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;font-family:var(--mono)}
+  .block{margin-top:14px;padding:12px;border-radius:8px;font-size:14px}
+  .block h3{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+  .block ul{margin:0;padding-left:18px}
+  .assump{background:#f7f9fb;border:1px solid var(--line)}
+  .notes{background:var(--cond-bg);border:1px solid #f0dcb4}
+  .datagrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;margin-top:14px;font-size:13px}
+  .datagrid div{display:flex;justify-content:space-between;border-bottom:1px dotted var(--line);padding:3px 0}
+  .datagrid span:last-child{font-family:var(--mono);color:var(--ink)}
+  .disc{margin-top:16px;font-size:12px;color:var(--muted);border-left:3px solid var(--line);padding-left:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>MACT Insurance Coverage Checker</h1>
+    <p>Internal tool · v0.2 · suggestion only, not confirmation · for core reviewers</p>
+  </header>
+
+  <div class="card">
+    <h2>Enter the case details</h2>
+    <div class="row">
+      <div>
+        <label>Vehicle type</label>
+        <select id="vClass">
+          <option value="two_wheeler">Private two-wheeler (bike/scooty)</option>
+          <option value="car">Private car</option>
+          <option value="commercial_goods">Commercial goods (truck, etc.)</option>
+          <option value="commercial_passenger">Commercial passenger (bus, taxi, auto)</option>
+          <option value="tractor">Tractor / trolley</option>
+          <option value="government">Government vehicle</option>
+        </select>
+      </div>
+      <div>
+        <label>Accident date</label>
+        <input id="accDate" type="date" />
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <div><label>Registration date</label><input id="regDate" type="date" /></div>
+      <div><label>Insurance expiry <span class="hint">(valid-upto)</span></label><input id="insExpiry" type="date" /></div>
+      <div><label>Insurance start <span class="hint">(optional)</span></label><input id="insStart" type="date" /></div>
+    </div>
+    <div class="cbrow">
+      <input type="checkbox" id="latestKnown" />
+      <label for="latestKnown">This is the latest / only policy on record
+        <span class="hint">(tick if you know there is no later renewal)</span></label>
+    </div>
+    <div class="btnrow">
+      <button class="btn primary" id="checkBtn">Check coverage</button>
+      <span class="chip" data-ex="covered">Example: covered</span>
+      <span class="chip" data-ex="conditional">Example: conditional</span>
+      <span class="chip" data-ex="notcovered">Example: not covered</span>
+    </div>
+  </div>
+
+  <div class="card" id="result">
+    <h2>Result</h2>
+    <span id="badge" class="badge"></span>
+    <div id="headline" class="headline"></div>
+    <div id="conf" class="conf"></div>
+    <ol id="working" class="working"></ol>
+    <div id="assumpBlock" class="block assump" style="display:none"><h3>Assumptions used</h3><ul id="assumpList"></ul></div>
+    <div id="notesBlock" class="block notes" style="display:none"><h3>Check / verify</h3><ul id="notesList"></ul></div>
+    <div class="datagrid" id="dataGrid"></div>
+    <div class="disc">Preliminary suggestion based on assumptions — verify against the policy document before filing.</div>
+  </div>
+</div>
+
+<script>
+/* ===== ENGINE (Node-tested; rulebook v0.2) ===== */
+const MONTHS={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+function mk(y,mo,d){return new Date(Date.UTC(y,mo-1,d));}
+function parseDate(v){
+  if(!v)return null; if(v instanceof Date)return isNaN(v)?null:v;
+  let s=String(v).trim();
+  if(!s||/^(na|n\/a|nil|null|ltt|not available|--|-)$/i.test(s))return null;
+  s=s.replace(/^0(?=\d\d[\/\-\s])/,"");
+  s=s.replace(/[ T]\d{1,2}:\d{2}(:\d{2})?.*$/,"").trim();
+  let m;
+  if((m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)))return mk(+m[1],+m[2],+m[3]);
+  if((m=s.match(/^(\d{1,2})[-\/ ]([A-Za-z]{3,})[-\/ ](\d{4})$/))){const mo=MONTHS[m[2].slice(0,3).toLowerCase()];if(mo)return mk(+m[3],mo,+m[1]);}
+  if((m=s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/)))return mk(+m[3],+m[2],+m[1]);
+  const d=new Date(s);return isNaN(d)?null:mk(d.getFullYear(),d.getMonth()+1,d.getDate());
+}
+function fmt(d){if(!d)return "—";const dd=String(d.getUTCDate()).padStart(2,"0"),mm=String(d.getUTCMonth()+1).padStart(2,"0");return dd+"/"+mm+"/"+d.getUTCFullYear();}
+function addYears(d,n){return new Date(Date.UTC(d.getUTCFullYear()+n,d.getUTCMonth(),d.getUTCDate()));}
+function addDays(d,n){return new Date(d.getTime()+n*86400000);}
+function sameDay(a,b){return a&&b&&a.getTime()===b.getTime();}
+function daysBetween(a,b){return Math.round((b.getTime()-a.getTime())/86400000);}
+const CLASS_LABEL={two_wheeler:"private two-wheeler",car:"private car",commercial_goods:"commercial goods vehicle",commercial_passenger:"commercial passenger vehicle",tractor:"tractor",government:"government vehicle",unknown:"unknown vehicle type"};
+function assessCoverage(input){
+  const A=Object.assign({continuousRenewal:true,standardMidnight:true,expiryIsThirdParty:true},input.assumptions||{});
+  const accident=parseDate(input.accidentDate),reg=parseDate(input.registrationDate),expiry=parseDate(input.insuranceExpiry),start=parseDate(input.insuranceStart),vClass=input.vehicleClass||"unknown",latestKnown=!!input.expiryIsLatestKnown;
+  const dates={accidentDate:accident,registrationDate:reg,insuranceExpiry:expiry,insuranceStart:start,vehicleClass:vClass};
+  const out=o=>Object.assign({reasoning:[],assumptionsUsed:[],notes:[],dates},o);
+  if(!accident)return out({status:"NO_OPINION",confidence:"—",headline:"Not enough information",reasoning:["The accident date is missing. The engine cannot assess coverage without it."]});
+  if(!reg)return out({status:"NO_OPINION",confidence:"—",headline:"Not enough information",reasoning:["The vehicle registration date is missing. It is needed to work out the cover period."]});
+  if(accident.getTime()<reg.getTime())return out({status:"MANUAL_CHECK",confidence:"—",headline:"Check the inputs — accident is before registration",reasoning:["The accident date ("+fmt(accident)+") is before the vehicle's registration date ("+fmt(reg)+")."],notes:["This is not possible for a genuine record. Re-check the dates."]});
+  if(vClass==="government")return out({status:"GOVERNMENT_SELF_INSURED",confidence:"High",headline:"Government vehicle — no insurance check needed",reasoning:["Government vehicles are generally self-insured.",'The claim proceeds directly against the government department, which provides the cover (recorded by the firm as "Form 58").'],notes:['Confirm the exact department handling and the "Form 58" procedure with the senior advocate.']});
+  if(vClass==="tractor")return out({status:"MANUAL_CHECK",confidence:"—",headline:"Tractor / trolley — manual check",reasoning:["Tractor-with-trolley cases need extra facts before a rule can be applied."],notes:["Ask the client: was the tractor used for agriculture or for commercial haulage?","Ask whether the trolley/trailer is separately registered and insured.","Detailed tractor rules will be added in a later session."]});
+  let term=null;if(vClass==="two_wheeler")term=5;else if(vClass==="car")term=3;
+  let horizonEnd=null;if(term)horizonEnd=addDays(addYears(reg,term),-1);dates.longTermHorizonEnd=horizonEnd;
+  if(horizonEnd&&accident.getTime()<=horizonEnd.getTime()){
+    const r=["Vehicle is a "+CLASS_LABEL[vClass]+", first registered "+fmt(reg)+".","A mandatory "+term+"-year third-party cover applies from registration, running to "+fmt(horizonEnd)+".","The accident on "+fmt(accident)+" falls inside this period, so third-party cover was in force."];
+    if(sameDay(accident,horizonEnd))r.push("The accident is on the last day of the term — cover runs to midnight of that day, so it is inside cover.");
+    return out({status:"COVERED",confidence:"High",headline:"Likely covered (third-party)",reasoning:r,notes:["This holds even if a yearly policy looks expired, because the long-term third-party cover was paid at first registration."],assumptionsUsed:["Mandatory "+term+"-year third-party rule for new "+(vClass==="car"?"cars":"two-wheelers")+"."]});
+  }
+  let winStart=null,winEnd=null,backcalc=false;
+  if(expiry){winEnd=expiry;if(start)winStart=start;else{winStart=addDays(addYears(expiry,-1),1);backcalc=true;}}
+  dates.windowStart=winStart;dates.windowEnd=winEnd;
+  if(!winEnd){
+    if(horizonEnd)return out({status:"CONDITIONAL",confidence:"Low",headline:"Depends on a later policy",reasoning:["The mandatory "+term+"-year third-party cover ended on "+fmt(horizonEnd)+".","The accident on "+fmt(accident)+" is after that, and no policy data was entered for the accident date."],notes:["Covered only if the owner had a renewal in force on the accident date — confirm whether a later policy exists."]});
+    return out({status:"NO_OPINION",confidence:"—",headline:"Not enough information",reasoning:["No insurance expiry date was entered for this "+CLASS_LABEL[vClass]+"."],notes:["Enter the insurance expiry date to assess coverage."]});
+  }
+  const commonAssump=[];
+  if(A.expiryIsThirdParty)commonAssump.push("The expiry date is treated as the third-party cover expiry.");
+  if(backcalc)commonAssump.push("Policy treated as a 1-year term; start date back-calculated from the expiry date.");
+  if(accident.getTime()>=winStart.getTime()&&accident.getTime()<=winEnd.getTime()){
+    const r=["Vehicle is a "+CLASS_LABEL[vClass]+".",(start?"The policy runs ":"Working back from the expiry date, the policy runs ")+fmt(winStart)+" to "+fmt(winEnd)+" (cover to midnight of the expiry date).","The accident on "+fmt(accident)+" falls inside this period."];
+    const notes=[];
+    if(sameDay(accident,winEnd))r.push("The accident is on the expiry date itself — cover runs until midnight of that day, so it is inside cover.");
+    if(sameDay(accident,winStart)&&!sameDay(winStart,reg))notes.push("The accident is on the policy start date. If the policy was purchased that same day, the exact time cover began can matter — check the policy document.");
+    return out({status:"COVERED",confidence:backcalc?"Medium":"High",headline:"Likely covered",reasoning:r,notes,assumptionsUsed:commonAssump});
+  }
+  if(accident.getTime()>winEnd.getTime()){
+    const gap=daysBetween(winEnd,accident);
+    if(latestKnown)return out({status:"NOT_COVERED",confidence:"Medium",headline:"Likely not covered — consider pursuing the owner",reasoning:["The most recent insurance on record expired on "+fmt(winEnd)+".","The accident on "+fmt(accident)+" is "+gap+" day(s) after that, and there is no later policy on record."],assumptionsUsed:commonAssump.concat(["This is the latest / only policy on record (no renewal after it)."]),notes:["If the owner did renew after "+fmt(winEnd)+" with a policy covering the accident date, this changes to Covered — confirm."]});
+    return out({status:"CONDITIONAL",confidence:"Medium",headline:"Depends on a later policy",reasoning:["The policy entered expired on "+fmt(winEnd)+".","The accident on "+fmt(accident)+" is "+gap+" day(s) after that."],assumptionsUsed:commonAssump,notes:["Covered only if the owner took a further policy (e.g. 1-year or 3-year) that was in force on the accident date — confirm whether a later policy exists."]});
+  }
+  const notes=["The policy entered starts after the accident date, so it is a later policy — not the one in force at the accident."];
+  if(backcalc)notes.push("If that earlier policy was a multi-year term, it may in fact cover the accident date; the exact start is uncertain.");
+  return out({status:"CONDITIONAL",confidence:"Low",headline:"Depends on the policy in force at the accident date",reasoning:["The insurance entered runs "+fmt(winStart)+" to "+fmt(winEnd)+".","That period starts after the accident date ("+fmt(accident)+")."],assumptionsUsed:commonAssump,notes});
+}
+
+/* ===== UI ===== */
+const $=id=>document.getElementById(id);
+const BADGE={COVERED:["Covered","--ok","--ok-bg"],NOT_COVERED:["Not covered","--no","--no-bg"],CONDITIONAL:["Conditional","--cond","--cond-bg"],MANUAL_CHECK:["Manual check","--manual","--manual-bg"],GOVERNMENT_SELF_INSURED:["Govt · self-insured","--gov","--gov-bg"],NO_OPINION:["No opinion","--none","--none-bg"]};
+function esc(s){return String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
+function fillBlock(block,list,arr){if(arr&&arr.length){$(block).style.display="block";$(list).innerHTML=arr.map(x=>"<li>"+esc(x)+"</li>").join("");}else $(block).style.display="none";}
+function render(res){
+  const [txt,ink,bg]=BADGE[res.status]||BADGE.NO_OPINION;
+  const b=$("badge");b.textContent=txt;b.style.color="var("+ink+")";b.style.background="var("+bg+")";
+  $("headline").textContent=res.headline;
+  $("conf").textContent=res.confidence&&res.confidence!=="—"?("Confidence: "+res.confidence):"";
+  $("working").innerHTML=res.reasoning.map(r=>"<li>"+esc(r)+"</li>").join("");
+  fillBlock("assumpBlock","assumpList",res.assumptionsUsed);
+  fillBlock("notesBlock","notesList",res.notes);
+  const d=res.dates,g=[];const add=(k,v)=>{if(v)g.push("<div><span>"+k+"</span><span>"+fmt(v)+"</span></div>")};
+  g.push("<div><span>Vehicle type</span><span>"+(CLASS_LABEL[d.vehicleClass]||d.vehicleClass)+"</span></div>");
+  add("Registration",d.registrationDate);add("Accident",d.accidentDate);
+  add("Policy start",d.windowStart||d.insuranceStart);add("Policy expiry",d.insuranceExpiry);
+  add("Long-term TP ends",d.longTermHorizonEnd);
+  $("dataGrid").innerHTML=g.join("");
+  $("result").style.display="block";$("result").scrollIntoView({behavior:"smooth",block:"start"});
+}
+$("checkBtn").onclick=()=>render(assessCoverage({vehicleClass:$("vClass").value,accidentDate:$("accDate").value,registrationDate:$("regDate").value,insuranceExpiry:$("insExpiry").value,insuranceStart:$("insStart").value||null,expiryIsLatestKnown:$("latestKnown").checked}));
+const EX={covered:{vClass:"two_wheeler",acc:"2024-01-05",reg:"2021-03-10",exp:"2022-03-09",start:"",latest:true},conditional:{vClass:"two_wheeler",acc:"2025-05-20",reg:"2019-04-12",exp:"2025-04-11",start:"",latest:false},notcovered:{vClass:"commercial_goods",acc:"2024-08-15",reg:"2022-01-01",exp:"2024-06-20",start:"",latest:true}};
+document.querySelectorAll(".chip[data-ex]").forEach(c=>c.onclick=()=>{const e=EX[c.dataset.ex];$("vClass").value=e.vClass;$("accDate").value=e.acc;$("regDate").value=e.reg;$("insExpiry").value=e.exp;$("insStart").value=e.start;$("latestKnown").checked=e.latest;$("checkBtn").click();});
+</script>
+</body>
+</html>
