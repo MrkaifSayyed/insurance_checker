@@ -55,6 +55,23 @@
   .datagrid div{display:flex;justify-content:space-between;border-bottom:1px dotted var(--line);padding:3px 0}
   .datagrid span:last-child{font-family:var(--mono);color:var(--ink)}
   .disc{margin-top:16px;font-size:12px;color:var(--muted);border-left:3px solid var(--line);padding-left:10px}
+  /* rule-status section */
+  .rules-toggle{cursor:pointer;font-size:16px;font-weight:700;color:var(--accent);list-style:none;display:flex;align-items:center;gap:8px}
+  .rules-toggle::-webkit-details-marker{display:none}
+  .rules-toggle::before{content:"\25B8";font-size:12px}
+  details[open]>.rules-toggle::before{content:"\25BE"}
+  .st-count{font-size:12px;color:var(--muted);font-family:var(--mono);margin-top:10px}
+  .st-cat{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--accent);margin:18px 0 4px}
+  .rule-item{border-top:1px solid var(--line)}
+  .rule-item>summary{cursor:pointer;list-style:none;display:flex;align-items:flex-start;gap:10px;padding:11px 0}
+  .rule-item>summary::-webkit-details-marker{display:none}
+  .rule-item>summary::after{content:"\25B8";color:var(--muted);font-size:12px;margin-top:3px}
+  .rule-item[open]>summary::after{content:"\25BE"}
+  .st-badge{flex:0 0 auto;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;text-transform:uppercase;letter-spacing:.03em;margin-top:1px}
+  .st-locked{background:var(--ok-bg);color:var(--ok)}
+  .st-pending{background:var(--cond-bg);color:var(--cond)}
+  .st-q{font-weight:600;font-size:14px;flex:1}
+  .st-explain{font-size:13.5px;color:#3b4553;line-height:1.6;padding:2px 0 14px 2px}
 </style>
 </head>
 <body>
@@ -112,6 +129,23 @@
     <div class="datagrid" id="dataGrid"></div>
     <div class="disc">Preliminary suggestion based on assumptions — verify against the policy document before filing.</div>
   </div>
+
+  <div class="card">
+    <details id="rulesOuter">
+      <summary class="rules-toggle">View rules</summary>
+      <p class="hint" style="margin-top:12px">These are the rules the tool follows when it decides an answer. <b style="color:var(--ok)">Confirmed</b> means the rule is settled. <b style="color:var(--cond)">Pending</b> means we are still checking it with the advocates. Tap any rule to read a simple explanation of what it means and how it is used.</p>
+      <div style="margin-top:14px;max-width:280px">
+        <label>Show</label>
+        <select id="statusFilter">
+          <option value="all">All rules</option>
+          <option value="pending">Still pending</option>
+          <option value="confirmed">Confirmed only</option>
+        </select>
+      </div>
+      <div class="st-count" id="statusCount"></div>
+      <div id="statusList" style="margin-top:6px"></div>
+    </details>
+  </div>
 </div>
 
 <script>
@@ -141,7 +175,7 @@ function assessCoverage(input){
   const accident=parseDate(input.accidentDate),reg=parseDate(input.registrationDate),expiry=parseDate(input.insuranceExpiry),start=parseDate(input.insuranceStart),vClass=input.vehicleClass||"unknown",latestKnown=!!input.expiryIsLatestKnown;
   const dates={accidentDate:accident,registrationDate:reg,insuranceExpiry:expiry,insuranceStart:start,vehicleClass:vClass};
   const out=o=>Object.assign({reasoning:[],assumptionsUsed:[],notes:[],dates},o);
-  if(!accident)return out({status:"NO_OPINION",confidence:"—",headline:"Not enough information",reasoning:["The accident date is missing. The engine cannot assess coverage without it."]});
+  if(!accident)return out({status:"NO_OPINION",confidence:"—",headline:"Not enough information",reasoning:["The accident date is missing. The tool cannot assess coverage without it."]});
   if(!reg)return out({status:"NO_OPINION",confidence:"—",headline:"Not enough information",reasoning:["The vehicle registration date is missing. It is needed to work out the cover period."]});
   if(accident.getTime()<reg.getTime())return out({status:"MANUAL_CHECK",confidence:"—",headline:"Check the inputs — accident is before registration",reasoning:["The accident date ("+fmt(accident)+") is before the vehicle's registration date ("+fmt(reg)+")."],notes:["This is not possible for a genuine record. Re-check the dates."]});
   if(vClass==="government")return out({status:"GOVERNMENT_SELF_INSURED",confidence:"High",headline:"Government vehicle — no insurance check needed",reasoning:["Government vehicles are generally self-insured.",'The claim proceeds directly against the government department, which provides the cover (recorded by the firm as "Form 58").'],notes:['Confirm the exact department handling and the "Form 58" procedure with the senior advocate.']});
@@ -204,6 +238,101 @@ function render(res){
 $("checkBtn").onclick=()=>render(assessCoverage({vehicleClass:$("vClass").value,accidentDate:$("accDate").value,registrationDate:$("regDate").value,insuranceExpiry:$("insExpiry").value,insuranceStart:$("insStart").value||null,expiryIsLatestKnown:$("latestKnown").checked}));
 const EX={covered:{vClass:"two_wheeler",acc:"2024-01-05",reg:"2021-03-10",exp:"2022-03-09",start:"",latest:true},conditional:{vClass:"two_wheeler",acc:"2025-05-20",reg:"2019-04-12",exp:"2025-04-11",start:"",latest:false},notcovered:{vClass:"commercial_goods",acc:"2024-08-15",reg:"2022-01-01",exp:"2024-06-20",start:"",latest:true}};
 document.querySelectorAll(".chip[data-ex]").forEach(c=>c.onclick=()=>{const e=EX[c.dataset.ex];$("vClass").value=e.vClass;$("accDate").value=e.acc;$("regDate").value=e.reg;$("insExpiry").value=e.exp;$("insStart").value=e.start;$("latestKnown").checked=e.latest;$("checkBtn").click();});
+
+/* ===== Rule status =====
+   To CONFIRM (lock) a rule after the advocates settle it: change its "status"
+   from "pending" to "confirmed" below, then git push. Everyone sees the update. */
+const RULES=[
+  /* --- Cover basics --- */
+  {cat:"Cover basics",status:"confirmed",q:"Third-party cover decides a compensation claim",
+   explain:"In a motor accident compensation case, the injured person claims against the vehicle. What makes the insurance company pay that injured person is the vehicle's third-party cover — not the own-damage cover, which only pays for the owner's own repairs. So the tool checks whether the third-party cover was valid on the accident date. This stops anyone from looking at the wrong part of the policy."},
+  {cat:"Cover basics",status:"confirmed",q:"Recent vehicles only",
+   explain:"The firm deals with recent accidents and recent vehicles, so the tool is built only for policies from the last few years. It does not try to judge very old vehicles or old rules that no longer apply. This keeps the answers accurate for the cases you actually handle."},
+  {cat:"Cover basics",status:"confirmed",q:"New bike / scooty: five years of third-party cover",
+   explain:"Since September 2018 the law requires a new two-wheeler to carry third-party cover for five years from the day it is registered, along with one year of own-damage cover. So for a new bike, the tool knows the third-party cover stays valid for five full years from registration — even if the yearly part looks finished. This avoids wrongly calling a bike uninsured while its five-year cover is still running."},
+  {cat:"Cover basics",status:"confirmed",q:"New car: three years of third-party cover",
+   explain:"A new car must carry third-party cover for three years from registration, plus one year of own-damage cover; after that the owner renews each year. The tool applies these three years automatically for a new car. This avoids treating a new car's cover as only one year."},
+  {cat:"Cover basics",status:"confirmed",q:"Commercial vehicles: one-year policy only",
+   explain:"The five-year and three-year rules apply only to private bikes and cars. Trucks, buses, taxis and other commercial vehicles take a one-year policy and renew every year. So for a commercial vehicle the tool assumes no long-term cover and works only from the policy dates you enter. This avoids giving a commercial vehicle years of cover it never had."},
+  {cat:"Cover basics",status:"confirmed",q:"A policy runs to midnight of its expiry date",
+   explain:"A policy starts at the very beginning of its start date (midnight) and runs to the end of its expiry date (the next midnight). That is why a policy taken on 2 January one year ends on 1 January the next year — one day less. The tool uses this to work out the exact start and end, so an accident right on the edge of the dates is judged correctly. This is the day-level calculation people most often get wrong."},
+  {cat:"Cover basics",status:"confirmed",q:"Accidents on the edge dates are calculated, not left to guesswork",
+   explain:"The trickiest cases are when the accident happens on, or very close to, the day a policy starts or ends. Instead of just saying 'check by hand', the tool does the exact day calculation and gives a clear answer with its reasoning — for example, an accident on the expiry date is still covered, because cover lasts until midnight of that day. This is the main help for staff who find these edge dates difficult."},
+  {cat:"Cover basics",status:"confirmed",q:"If a key detail is missing, the tool gives no opinion",
+   explain:"If a needed detail is missing — the accident date, the registration date, the vehicle type, or the expiry date — the tool does not guess. It simply says there is not enough information. This avoids giving a confident answer based on incomplete facts, which could mislead a case."},
+  {cat:"Cover basics",status:"confirmed",q:"Government vehicles need no insurance check",
+   explain:"Government vehicles are usually not insured with a company in the normal way; the government covers its own vehicles. So when the vehicle is a government one, the tool does not look for a policy — it tells you the claim goes against the government department. This saves time and avoids searching for a policy that will not exist."},
+
+  /* --- Policy dates & renewals --- */
+  {cat:"Policy dates & renewals",status:"pending",q:"Bike: can third-party cover be renewed for three years?",
+   explain:"One advocate said that after a bike's first five-year third-party cover ends, the owner may be able to renew third-party cover for up to three years at a time, while a car renews one year at a time. This is not yet confirmed. If it is true, the tool should account for these longer renewals; if not, it should treat renewals as yearly. We need to confirm what happens in practice before settling this."},
+  {cat:"Policy dates & renewals",status:"pending",q:"Car: the rare one-year policy from the showroom",
+   explain:"Normally a new car carries three-year third-party cover, but in rare cases a car may leave the showroom with only a one-year policy. The tool currently assumes the usual three years. We need to know how often the one-year case happens and how to spot it, so the tool does not wrongly assume three years when it was only one."},
+  {cat:"Policy dates & renewals",status:"pending",q:"Guessing the start date from the expiry date",
+   explain:"When only the expiry date is known, the tool assumes the policy ran for one year, to work out its start date. This is correct most of the time, but if the policy was actually a multi-year one, this could miss it and wrongly place the accident outside cover. We need to confirm this is safe for all vehicle types and decide how to handle multi-year policies where only the expiry is known."},
+  {cat:"Policy dates & renewals",status:"pending",q:"When the accident is after the last known policy",
+   explain:"If the accident happened after the last policy we know about had expired, there are two possibilities: the vehicle was genuinely uninsured then, or the owner renewed with a later policy we do not know about. The tool currently leans to 'not covered' when we are sure it is the only or latest policy, and to 'conditional — check for a later policy' otherwise. We need the advocates to confirm which should be the normal answer, so cases are judged the way the firm actually judges them."},
+  {cat:"Policy dates & renewals",status:"pending",q:"Accident on the same day the policy was bought",
+   explain:"There is one tricky situation: the accident happens on the very same day the policy was first bought. Here it can matter exactly what time the cover began compared with the time of the accident, and courts look closely at this — including cases where a policy is bought in a hurry just after an accident. The tool gives its best calculation but adds a note to check the policy document and the exact times. We need to agree how the firm wants these rare same-day cases handled."},
+  {cat:"Policy dates & renewals",status:"pending",q:"A gap in cover before the policy",
+   explain:"The expiry date alone does not tell us whether there was a gap in cover before it — for example, if the insurance had lapsed and was renewed some days late. Even a delay of one day at renewal time can leave an uncovered day, and an accident on exactly that day is a real dispute. The tool currently assumes cover was continuous. We need to confirm this is acceptable, and decide what the tool should say when the renewal may have been late."},
+  {cat:"Policy dates & renewals",status:"pending",q:"Policy on paper, but premium not actually received",
+   explain:"Sometimes a policy exists on paper but the premium cheque bounced, or the insurer cancelled the policy before the accident. The law generally says an insurer is not on risk if the premium was never actually received — but if the insurer failed to inform the owner of the cancellation in time, courts have still made the insurer pay the victim. The tool currently trusts the dates as given. We need the advocates to tell us how often this arises and what the tool should remind staff to verify — for example, asking whether the premium payment actually went through."},
+
+  /* --- The data we rely on --- */
+  {cat:"The data we rely on",status:"pending",q:"The app data can be old — renewals may not show yet",
+   explain:"The free apps and the government record can run behind reality — a policy renewed recently may take weeks or even a couple of months to appear. So 'expired as per the app' does not always mean truly expired. Before the firm treats a vehicle as uninsured, the client or owner should be asked for the newest policy paper. We need to decide: should the tool always add this warning whenever it says 'not covered'?"},
+  {cat:"The data we rely on",status:"pending",q:"Which expiry date does the record actually show?",
+   explain:"A new bike carries two covers with two different end dates: own-damage ends after one year, third-party after five. The record we copy the 'valid upto' date from may be showing the one-year date, not the five-year one. The tool already protects against this for new vehicles by calculating the five-year period itself, but we need the advocates to confirm from experience which date the records usually show, so the tool reads the field correctly in every case."},
+  {cat:"The data we rely on",status:"pending",q:"Accidents during the temporary registration period",
+   explain:"A brand-new vehicle first runs on a temporary registration for a short period before the permanent number is issued, and the insurance is often taken on the temporary number or the chassis number. If the accident happens in that period, the dates and numbers may not match the final record. We need to know how the firm handles these cases so the tool can ask the right questions instead of getting confused by the mismatch."},
+
+  /* --- Insurer defences — beyond the dates --- */
+  {cat:"Insurer defences — beyond the dates",status:"pending",q:"The driver's licence can defeat a valid policy",
+   explain:"Even when the policy dates are perfect, the insurance company can fight the claim by attacking the driver's licence — saying it was expired, fake, or of the wrong class for that vehicle. This is one of the most common insurer defences in practice. The question for the advocates: should the tool also ask basic licence questions (was there a valid licence, and did its class match the vehicle) and warn when the answer is risky, so juniors collect the licence proof early instead of being surprised later?"},
+  {cat:"Insurer defences — beyond the dates",status:"pending",q:"Commercial vehicles: permit and fitness can matter too",
+   explain:"A truck, bus or taxi needs more than insurance to be legally on the road — it also needs a valid permit and a fitness certificate. Insurers regularly resist claims where the vehicle was running without a valid permit at the accident time. Should the tool, for commercial vehicles, also ask whether the permit and fitness were valid on the accident date and flag when they were not? The advocates' answer decides whether we add these two extra questions to the form."},
+  {cat:"Insurer defences — beyond the dates",status:"pending",q:"A private vehicle being used commercially",
+   explain:"If a vehicle registered as private was actually being used to carry passengers or goods for money at the time of the accident, the insurer can argue the use broke the policy conditions. The registration papers will not reveal this — only the facts of the case will. Should the tool ask 'was the vehicle being used as registered?' and flag the case when the use looks commercial? We need the advocates to say how they weigh this in practice."},
+  {cat:"Insurer defences — beyond the dates",status:"pending",q:"Even when the insurer wins a defence, it may still pay first",
+   explain:"There is an important practice in these cases: even when the insurer proves a breach (for example, a licence or permit problem), tribunals often order the insurer to pay the victim first and then recover that money from the vehicle owner. This changes strategy completely — 'not covered' may not mean 'the insurer pays nothing'. We need the advocates to explain how this works in our tribunals, so the tool's advice about 'pursue the insurer vs pursue the owner' matches reality instead of being too simple."},
+
+  /* --- Who the victim is & ownership --- */
+  {cat:"Who the victim is & ownership",status:"pending",q:"Who the injured person is can change everything",
+   explain:"Third-party cover protects people outside the vehicle's ownership — a pedestrian, a person in another vehicle, and generally passengers. But if the injured or deceased person is the owner of the vehicle himself, or was effectively in the owner's shoes (for example, borrowed the vehicle and was driving it), a third-party claim may not lie at all, because the owner is not a 'third party' to his own policy. Should the tool ask 'what was the victim's relation to the vehicle — pedestrian, other vehicle, passenger, pillion, driver, or owner?' and adjust its answer? This one question could prevent filing claims that cannot succeed."},
+  {cat:"Who the victim is & ownership",status:"pending",q:"Vehicle sold, but papers not transferred",
+   explain:"Very often a vehicle is sold but the registration and insurance still show the old owner's name. The law generally protects the accident victim in this situation — for third-party purposes the insurance is treated as continuing with the vehicle. But the details matter for who is made a party in the case. We need the advocates to explain how the firm handles sold-but-not-transferred vehicles, so the tool can note it rather than treat the mismatch as an error."},
+  {cat:"Who the victim is & ownership",status:"pending",q:"The vehicle was stolen when the accident happened",
+   explain:"If a thief was driving the vehicle at the time of the accident, the question of who pays — the insurer, the owner, or no one — is a genuinely disputed area. It is rare, but when it happens it changes the whole case. We need the advocates to tell us the firm's approach so the tool can at least recognise the situation and route it straight to a senior instead of giving a date-based answer that misses the real issue."},
+
+  /* --- Special cases & procedure --- */
+  {cat:"Special cases & procedure",status:"pending",q:"Government 'Form 58' — what it is exactly",
+   explain:"The tool notes that a government vehicle is covered through what the senior advocate called 'Form 58', but the exact meaning of Form 58 and the exact steps to claim are not yet confirmed. We need the advocate to explain precisely what this form is and how the claim is made, so the tool can state it correctly. Until then, treat the government note as a reminder, not a final procedure."},
+  {cat:"Special cases & procedure",status:"pending",q:"Tractor with trolley — a special area",
+   explain:"Tractors are a special area. It matters whether the tractor was used for farming or for commercial haulage, because that can affect whether the cover applies, and whether the trolley or trailer is separately registered and insured. These rules are not yet written, so the tool asks for a manual check on any tractor case. We will add proper rules after a dedicated discussion with the advocates."},
+  {cat:"Special cases & procedure",status:"pending",q:"When own-damage cover also needs checking",
+   explain:"For most cases only third-party cover matters, but in some situations own-damage (first-party) cover is also relevant. The own-damage expiry is not always known, and the tool can only estimate it for a brand-new vehicle; for an older vehicle it asks you to get the policy document from the client. We still need to define exactly which case types require checking own-damage, so the tool can flag them properly."},
+  {cat:"Special cases & procedure",status:"pending",q:"The offending vehicle is unknown (hit-and-run)",
+   explain:"When the vehicle that caused the accident was never identified, there is no insurance to check at all — instead, the victim can claim from a government compensation scheme for hit-and-run cases. Should the tool have a simple path for this: 'vehicle unknown → hit-and-run scheme, no insurance check'? The advocates can tell us how the firm handles these and what the tool should say."},
+  {cat:"Special cases & procedure",status:"pending",q:"How old is too old to file — the time limit",
+   explain:"The firm already works mainly with recent accidents because of the time limit for filing claims. We need the advocates to state the exact working rule — how many months from the accident date a claim can still be filed, and what exceptions exist — so the tool can warn automatically when an accident date is too old, before anyone spends time on the insurance question."},
+];
+function renderStatus(){
+  const f=$("statusFilter").value;
+  const items=RULES.filter(r=>f==="all"||r.status===f);
+  const nC=RULES.filter(r=>r.status==="confirmed").length, nP=RULES.filter(r=>r.status==="pending").length;
+  $("statusCount").textContent=nC+" confirmed · "+nP+" pending";
+  let html="",lastCat=null;
+  for(const r of items){
+    if(r.cat!==lastCat){html+='<div class="st-cat">'+esc(r.cat)+'</div>';lastCat=r.cat;}
+    html+='<details class="rule-item"><summary><span class="st-badge '+(r.status==="confirmed"?"st-locked":"st-pending")+'">'+
+      (r.status==="confirmed"?"Confirmed":"Pending")+'</span><span class="st-q">'+esc(r.q)+
+      '</span></summary><div class="st-explain">'+esc(r.explain)+'</div></details>';
+  }
+  $("statusList").innerHTML=html;
+}
+$("statusFilter").onchange=renderStatus;
+renderStatus();
 </script>
 </body>
 </html>
